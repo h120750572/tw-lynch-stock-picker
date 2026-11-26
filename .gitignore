@@ -1,0 +1,27 @@
+# Secrets
+.env
+.env.local
+*.token
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Data cache
+data/
+*.csv
+*.json
+!examples/*.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
