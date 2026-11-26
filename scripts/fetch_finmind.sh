@@ -51,6 +51,7 @@ MONTH_START=$(date -v-2y +%F 2>/dev/null || date -d '2 years ago' +%F)
 
 DATASETS=(
   "TaiwanStockFinancialStatements"
+  "TaiwanStockBalanceSheet"
   "TaiwanStockPER"
   "TaiwanStockMonthRevenue"
   "TaiwanStockDividend"

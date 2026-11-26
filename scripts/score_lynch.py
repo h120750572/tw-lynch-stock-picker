@@ -153,7 +153,7 @@ def latest_debt_ratio(statements: list[dict[str, Any]]) -> float | None:
             val = float(row.get("value", 0))
         except (TypeError, ValueError):
             continue
-        if t == "TotalLiabilities":
+        if t in ("TotalLiabilities", "Liabilities"):
             total_liab[date] = val
         elif t == "TotalAssets":
             total_asset[date] = val
@@ -167,36 +167,48 @@ def latest_debt_ratio(statements: list[dict[str, Any]]) -> float | None:
 
 
 def revenue_yoy_6m(month_rev: list[dict[str, Any]]) -> float | None:
+    """[run-copy fix] FinMind revenue_year 是『年份』非YoY；改用當月營收 ÷ 去年同月 - 1，取近6個月平均(%)。"""
     if not month_rev:
         return None
-    sorted_rows = sorted(month_rev, key=lambda r: str(r.get("date", "")))
-    yoys = []
-    for row in sorted_rows[-6:]:
+    by_ym: dict[tuple[int, int], float] = {}
+    for r in month_rev:
         try:
-            v = float(row.get("revenue_year", row.get("revenue_year_growth", 0)))
-            yoys.append(v)
-        except (TypeError, ValueError):
+            by_ym[(int(r["revenue_year"]), int(r["revenue_month"]))] = float(r["revenue"])
+        except (TypeError, ValueError, KeyError):
             continue
-    return sum(yoys) / len(yoys) if yoys else None
+    keys = sorted(by_ym)[-6:]
+    yoys = []
+    for (y, m) in keys:
+        prev = by_ym.get((y - 1, m))
+        if prev and prev > 0:
+            yoys.append((by_ym[(y, m)] / prev - 1) * 100)
+    return sum(yoys) / len(yoys) if len(yoys) >= 4 else None
 
 
-def dividend_yield(dividends: list[dict[str, Any]], price_data: list[dict[str, Any]]) -> float | None:
+def dividend_yield(dividends: list[dict[str, Any]], price_data: list[dict[str, Any]], per_data: list[dict[str, Any]] | None = None) -> float | None:
+    """[run-copy fix] 原版加總『最近4筆』會把多年度/重複公告重複計算；改用 FinMind PER 表最新 dividend_yield(%)，
+    缺值時以『近12個月除息日』現金股利合計 ÷ 最新收盤。"""
+    if per_data:
+        for row in reversed(sorted(per_data, key=lambda r: str(r.get("date", "")))):
+            try:
+                v = float(row.get("dividend_yield"))
+                if v > 0:
+                    return v
+            except (TypeError, ValueError):
+                pass
+            break
     if not dividends or not price_data:
         return None
-    last_year_cash = 0.0
-    sorted_div = sorted(dividends, key=lambda r: str(r.get("date", "")), reverse=True)
-    for row in sorted_div[:4]:  # 近 4 次配息（通常 1 年）
-        try:
-            last_year_cash += float(row.get("CashEarningsDistribution") or row.get("cash_dividend") or 0)
-        except (TypeError, ValueError):
-            continue
-    try:
-        price = float(sorted(price_data, key=lambda r: str(r.get("date", "")))[-1].get("close", 0))
-    except (TypeError, ValueError, IndexError):
-        return None
-    if price <= 0 or last_year_cash <= 0:
-        return None
-    return last_year_cash / price * 100
+    last_px = sorted(price_data, key=lambda r: str(r.get("date", "")))[-1]
+    end = str(last_px["date"])
+    start = str(int(end[:4]) - 1) + end[4:]
+    tot = 0.0
+    for row in dividends:
+        d = str(row.get("CashExDividendTradingDate") or "")
+        if start < d <= end:
+            tot += float(row.get("CashEarningsDistribution") or 0) + float(row.get("CashStatutorySurplus") or 0)
+    px = float(last_px.get("close", 0) or 0)
+    return tot / px * 100 if px > 0 and tot > 0 else None
 
 
 # ---------- 評分 ----------
@@ -303,6 +315,7 @@ def red_flags(row: StockRow) -> list[str]:
 def process_stock(stock_id: str, data_dir: Path) -> StockRow:
     stock_dir = data_dir / stock_id
     statements = load_json(stock_dir / "TaiwanStockFinancialStatements.json") or []
+    balance = load_json(stock_dir / "TaiwanStockBalanceSheet.json") or []
     per_data = load_json(stock_dir / "TaiwanStockPER.json") or []
     month_rev = load_json(stock_dir / "TaiwanStockMonthRevenue.json") or []
     dividends = load_json(stock_dir / "TaiwanStockDividend.json") or []
@@ -311,9 +324,9 @@ def process_stock(stock_id: str, data_dir: Path) -> StockRow:
     yearly = extract_annual_eps(statements)
     cagr = calc_eps_cagr_3y(yearly)
     per = latest_per(per_data)
-    debt = latest_debt_ratio(statements)
+    debt = latest_debt_ratio(balance or statements)
     yoy = revenue_yoy_6m(month_rev)
-    y = dividend_yield(dividends, price_data)
+    y = dividend_yield(dividends, price_data, per_data)
     cg = calc_consecutive_growth(yearly)
 
     is_cyc = stock_id in CYCLICAL_IDS

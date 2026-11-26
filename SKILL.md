@@ -16,7 +16,7 @@ description: 用 Peter Lynch《One Up on Wall Street》《Beating the Street》�
 ## 執行流程
 
 1. **讀 references/**：先 `Read` `references/lynch_principles.md`（六分類定義）與 `references/scoring_methodology.md`（評分公式），理解該怎麼算。候選股池與限制分別在 `references/tw_stock_universe.md` 與 `references/limitations.md`。
-2. **抓資料**：執行 `scripts/fetch_finmind.sh` 批次抓 FinMind 的 `TaiwanStockFinancialStatements`、`TaiwanStockPER`、`TaiwanStockMonthRevenue`、`TaiwanStockDividend`。需要環境變數 `FINMIND_API_TOKEN`（見 `.env.example`）。
+2. **抓資料**：執行 `scripts/fetch_finmind.sh` 批次抓 FinMind 的 `TaiwanStockFinancialStatements`、`TaiwanStockBalanceSheet`、`TaiwanStockPER`、`TaiwanStockMonthRevenue`、`TaiwanStockDividend`。需要環境變數 `FINMIND_API_TOKEN`（見 `.env.example`）。
 3. **評分**：執行 `scripts/score_lynch.py`，讀 JSON 計算七項分數加總，輸出 `lynch_scores.csv`。
 4. **出報告**：執行 `scripts/generate_report.py`，產 `Lynch_TW_Report_<YYYY-MM-DD>.md`。格式參考 `examples/Lynch_TW_Report_2026-11-26.md`。
 5. **呈現**：在 Cowork 用 `mcp__cowork__present_files` 把報告交給使用者。
